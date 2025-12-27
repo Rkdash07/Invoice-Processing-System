@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoice Processing System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        
+        .panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        .panel h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        
+        .invoice-selector {
+            margin-bottom: 20px;
+        }
+        
+        .invoice-selector select {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #667eea;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        
+        .invoice-display {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .invoice-display pre {
+            font-size: 12px;
+            white-space: pre-wrap;
+        }
+        
+        .btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 5px;
+            transition: background 0.3s;
+        }
+        
+        .btn:hover {
+            background: #5568d3;
+        }
+        
+        .result-item {
+            margin: 10px 0;
+            padding: 10px;
+            background: #f9f9f9;
+            border-left: 4px solid #667eea;
+            border-radius: 3px;
+        }
+        
+        .result-item h3 {
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+        
+        .confidence {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 20px;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+        
+        .confidence.high {
+            background: #4caf50;
+            color: white;
+        }
+        
+        .confidence.medium {
+            background: #ff9800;
+            color: white;
+        }
+        
+        .confidence.low {
+            background: #f44336;
+            color: white;
+        }
+        
+        .requires-review {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        
+        .requires-review.yes {
+            background: #ffebee;
+            color: #c62828;
+            border: 2px solid #c62828;
+        }
+        
+        .requires-review.no {
+            background: #e8f5e9;
+            color: #2e7d32;
+            border: 2px solid #2e7d32;
+        }
+        
+        .corrections {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .corrections li {
+            padding: 8px;
+            margin: 5px 0;
+            background: #fff3cd;
+            border-left: 3px solid #ffc107;
+            border-radius: 3px;
+        }
+        
+        .memory-updates {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .memory-updates li {
+            padding: 8px;
+            margin: 5px 0;
+            background: #d1ecf1;
+            border-left: 3px solid #17a2b8;
+            border-radius: 3px;
+        }
+        
+        .audit-trail {
+            max-height: 200px;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+        
+        .audit-trail .step {
+            padding: 5px;
+            margin: 3px 0;
+            background: #f0f0f0;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧠 Invoice Processing System</h1>
+        
+        <div class="main-content">
+            <div class="panel">
+                <h2>📄 Invoice Input</h2>
+                <div class="invoice-selector">
+                    <select id="invoiceSelect">
+                        <option value="">Select an invoice...</option>
+                    </select>
+                </div>
+                <div class="invoice-display" id="invoiceDisplay">
+                    <p style="color: #999;">Select an invoice to view details</p>
+                </div>
+                <button class="btn" onclick="processInvoice()">Process Invoice</button>
+            </div>
+            
+            <div class="panel">
+                <h2>📊 Processing Result</h2>
+                <div id="resultDisplay">
+                    <p style="color: #999;">Process an invoice to see results</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let invoices = [];
+        let currentInvoice = null;
+        
+        // Load invoices on page load
+        fetch('/api/invoices')
+            .then(r => r.json())
+            .then(data => {
+                invoices = data;
+                const select = document.getElementById('invoiceSelect');
+                data.forEach((inv, idx) => {
+                    const option = document.createElement('option');
+                    const invNum = inv.invoiceNumber || inv.invoiceId || 'N/A';
+                    const vendor = inv.vendor || 'Unknown';
+                    const date = inv.invoiceDate || 'N/A';
+                    option.value = idx;
+                    option.textContent = `${invNum} - ${vendor} (${date})`;
+                    select.appendChild(option);
+                });
+            })
+            .catch(err => {
+                console.error('Error loading invoices:', err);
+                document.getElementById('invoiceDisplay').innerHTML = 
+                    '<p style="color: red;">Error loading invoices. Make sure the server is running.</p>';
+            });
+        
+        // Update invoice display when selected
+        document.getElementById('invoiceSelect').addEventListener('change', (e) => {
+            const idx = parseInt(e.target.value);
+            if (idx >= 0 && idx < invoices.length) {
+                const inv = invoices[idx];
+                currentInvoice = inv.raw || inv;
+                document.getElementById('invoiceDisplay').innerHTML = 
+                    '<pre>' + JSON.stringify(currentInvoice, null, 2) + '</pre>';
+            }
+        });
+        
+        // Process invoice
+        async function processInvoice() {
+            if (!currentInvoice) {
+                alert('Please select an invoice first');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/process', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        invoice: currentInvoice,
+                        humanCorrections: null
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const result = await response.json();
+                displayResult(result);
+            } catch (error) {
+                console.error('Error processing invoice:', error);
+                document.getElementById('resultDisplay').innerHTML = 
+                    '<p style="color: red;">Error processing invoice. Check console for details.</p>';
+            }
+        }
+        
+        // Display processing result
+        function displayResult(result) {
+            const div = document.getElementById('resultDisplay');
+            const confClass = result.confidenceScore >= 0.7 ? 'high' : 
+                            result.confidenceScore >= 0.5 ? 'medium' : 'low';
+            
+            div.innerHTML = `
+                <div class="result-item">
+                    <h3>Requires Human Review: 
+                        <span class="requires-review ${result.requiresHumanReview ? 'yes' : 'no'}">
+                            ${result.requiresHumanReview ? 'YES' : 'NO'}
+                        </span>
+                    </h3>
+                </div>
+                
+                <div class="result-item">
+                    <h3>Confidence Score: 
+                        <span class="confidence ${confClass}">${(result.confidenceScore * 100).toFixed(1)}%</span>
+                    </h3>
+                </div>
+                
+                <div class="result-item">
+                    <h3>Reasoning</h3>
+                    <p>${result.reasoning || 'No reasoning provided'}</p>
+                </div>
+                
+                ${result.proposedCorrections.length > 0 ? `
+                <div class="result-item">
+                    <h3>Proposed Corrections (${result.proposedCorrections.length})</h3>
+                    <ul class="corrections">
+                        ${result.proposedCorrections.map(c => `<li>${c}</li>`).join('')}
+                    </ul>
+                </div>
+                ` : ''}
+                
+                ${result.poMatch && result.poMatch.matched ? `
+                <div class="result-item">
+                    <h3>PO Match</h3>
+                    <p>PO: <strong>${result.poMatch.po.poNumber}</strong> (${result.poMatch.method}, confidence: ${(result.poMatch.confidence * 100).toFixed(1)}%)</p>
+                </div>
+                ` : ''}
+                
+                ${result.dnValidation && result.dnValidation.mismatch ? `
+                <div class="result-item">
+                    <h3>DN Validation Warning</h3>
+                    <p>Quantity mismatch: Invoice=${result.dnValidation.invoice_qty}, DN=${result.dnValidation.dn_qty} (SKU: ${result.dnValidation.sku})</p>
+                </div>
+                ` : ''}
+                
+                ${result.memoryUpdates && result.memoryUpdates.length > 0 ? `
+                <div class="result-item">
+                    <h3>Memory Updates (${result.memoryUpdates.length})</h3>
+                    <ul class="memory-updates">
+                        ${result.memoryUpdates.map(m => `<li>${m}</li>`).join('')}
+                    </ul>
+                </div>
+                ` : ''}
+                
+                <div class="result-item">
+                    <h3>Decision</h3>
+                    <p><strong>${result.decision.action}</strong>: ${result.decision.reason}</p>
+                </div>
+                
+                <div class="result-item">
+                    <h3>Audit Trail</h3>
+                    <div class="audit-trail">
+                        ${result.auditTrail.map(step => `
+                            <div class="step">
+                                <strong>[${step.step}]</strong> ${step.details}
+                                <br><small>${step.timestamp}</small>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                
+                <div class="result-item">
+                    <h3>Normalized Invoice</h3>
+                    <pre style="max-height: 200px; overflow-y: auto;">${JSON.stringify(result.normalizedInvoice, null, 2)}</pre>
+                </div>
+            `;
+        }
+    </script>
+</body>
+</html>
